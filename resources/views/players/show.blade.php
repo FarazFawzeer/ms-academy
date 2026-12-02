@@ -186,6 +186,21 @@
                             <dt>Parent number</dt>
                             <dd><a href="tel:{{ $player->guardian_phone }}">{{ $player->guardian_phone }}</a></dd>
                         </div>
+                        @if ($player->school)
+                            <div>
+                                <dt>School</dt>
+                                <dd>{{ $player->school }}</dd>
+                            </div>
+                        @endif
+                        @if ($player->health_notes)
+                            <div>
+                                <dt>Health</dt>
+                                <dd class="text-danger">
+                                    <iconify-icon icon="solar:heart-pulse-bold" class="align-middle"></iconify-icon>
+                                    {{ $player->health_notes }}
+                                </dd>
+                            </div>
+                        @endif
                         @if ($player->phone)
                             <div>
                                 <dt>Player phone</dt>

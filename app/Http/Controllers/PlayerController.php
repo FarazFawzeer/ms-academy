@@ -72,7 +72,7 @@ class PlayerController extends Controller
 
         try {
             $player = DB::transaction(function () use ($request, $mode, $plan) {
-                $data = $request->only(['name', 'dob', 'phone', 'guardian_name', 'guardian_phone']);
+                $data = $request->only(['name', 'dob', 'phone', 'guardian_name', 'guardian_phone', 'school', 'health_notes']);
                 $data['training_days'] = Player::normaliseDays($request->input('days'));
                 $data['joined_at']     = $request->input('joined_at') ?: today()->toDateString();
                 $data['qr_token']      = $this->newToken();
@@ -138,7 +138,7 @@ class PlayerController extends Controller
             return response()->json(['success' => false, 'errors' => $v->errors()], 422);
         }
 
-        $data = $request->only(['name', 'dob', 'phone', 'guardian_name', 'guardian_phone']);
+        $data = $request->only(['name', 'dob', 'phone', 'guardian_name', 'guardian_phone', 'school', 'health_notes']);
         $data['training_days'] = Player::normaliseDays($request->input('days'));
         if ($request->filled('joined_at')) {
             $data['joined_at'] = $request->input('joined_at');
@@ -422,6 +422,8 @@ class PlayerController extends Controller
             'days'           => 'required|array|min:1',
             'days.*'         => 'in:' . implode(',', array_keys(PracticeSession::slots())),
             'joined_at'      => 'nullable|date',
+            'school'         => 'nullable|string|max:120',
+            'health_notes'   => 'nullable|string|max:500',
             'photo'          => 'nullable|image|mimes:jpg,jpeg,png,webp|max:8192',
             'collect_fee'    => 'nullable|boolean',
         ];

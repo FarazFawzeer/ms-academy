@@ -7,6 +7,106 @@
     @php $isAdmin = in_array(auth()->user()->type, ['Super Admin', 'Admin']); @endphp
 
     <style>
+        /* row buttons: all labelled on computers; on phones only "Pay" keeps its word, the rest are icons */
+        @media (min-width: 768px) {
+            .pl-table td:first-child {
+                min-width: 220px;
+            }
+        }
+
+        /* the Parent column only on wide screens, so all the buttons fit next to the name */
+        .pl-col-parent {
+            display: none;
+        }
+
+        @media (min-width: 1600px) {
+            .pl-col-parent {
+                display: table-cell;
+            }
+        }
+
+        /* small laptops / tablets: Edit, ID Card and Delete as icons (tooltips), View and Pay keep their words */
+        @media (max-width: 1399.98px) {
+            .pl-actions .pl-lbl {
+                display: none;
+            }
+        }
+
+        @media (min-width: 768px) and (max-width: 1199.98px) {
+            .pl-table td:first-child {
+                min-width: 150px;
+            }
+        }
+
+        @media (max-width: 991.98px) {
+            .pl-actions .pl-lbl-md {
+                display: none;
+            }
+        }
+
+        /* phones / small tablets: a neat block - "Pay" across the top, the other actions as equal
+           square icons in one row underneath (3 for Front Desk, 4 with Delete for Admins) */
+        @media (max-width: 767.98px) {
+            .pl-actions {
+                display: grid;
+                grid-template-columns: repeat(4, 32px);
+                gap: 5px;
+                justify-content: end;
+                margin-left: auto;
+            }
+
+            .pl-actions:not(:has(.btn-delete-player)) {
+                grid-template-columns: repeat(3, 32px);
+            }
+
+            .pl-actions .btn {
+                width: 32px;
+                height: 32px;
+                padding: 0;
+                border-radius: 8px;
+            }
+
+            .pl-actions .btn iconify-icon {
+                font-size: 17px;
+            }
+
+            .pl-actions .btn-soft-success {
+                order: -1;
+                grid-column: 1 / -1;
+                width: 100%;
+            }
+        }
+
+        /* very small phones (320 px): smaller squares so nothing scrolls sideways */
+        @media (max-width: 359.98px) {
+            .pl-actions {
+                grid-template-columns: repeat(4, 24px);
+                gap: 3px;
+            }
+
+            .pl-actions:not(:has(.btn-delete-player)) {
+                grid-template-columns: repeat(3, 24px);
+            }
+
+            .pl-actions .btn {
+                width: 24px;
+                height: 26px;
+            }
+
+            .pl-actions .btn-soft-success {
+                width: 100%;
+            }
+
+            .pl-actions .btn iconify-icon {
+                font-size: 15px;
+            }
+
+            .pl-actions .pl-lbl,
+            .pl-actions .pl-lbl-md {
+                display: none;
+            }
+        }
+
         /* Filter bar: right aligned, one clean row on desktop, stacked on mobile */
         .pl-filters {
             display: flex;
@@ -152,13 +252,13 @@
 
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-hover table-centered mb-0">
+                <table class="table table-hover table-centered mb-0 pl-table">
                     <thead class="table-light">
                         <tr>
                             <th>Player</th>
-                            <th class="d-none d-sm-table-cell">Group</th>
+                            <th class="d-none d-md-table-cell">Group</th>
                             <th class="d-none d-lg-table-cell">Days</th>
-                            <th class="d-none d-xl-table-cell">Parent</th>
+                            <th class="pl-col-parent">Parent</th>
                             <th class="d-none d-sm-table-cell">Sessions</th>
                             <th class="text-end">Actions</th>
                         </tr>
@@ -184,42 +284,36 @@
                                         </span>
                                     </a>
                                 </td>
-                                <td class="d-none d-sm-table-cell">{{ $p->ageGroupBadge() }}</td>
+                                <td class="d-none d-md-table-cell">{{ $p->ageGroupBadge() }}</td>
                                 <td class="d-none d-lg-table-cell">{{ $p->daysBadge() }}</td>
-                                <td class="d-none d-xl-table-cell">
+                                <td class="pl-col-parent">
                                     {{ $p->guardian_name }}<br>
                                     <small class="text-muted">{{ $p->guardian_phone }}</small>
                                 </td>
                                 <td class="d-none d-sm-table-cell" data-balance="{{ $p->id }}">{{ $p->balanceBadge() }}</td>
                                 <td>
-                                    <div class="ac-actions">
-                                        <button type="button" class="btn btn-sm btn-soft-success"
+                                    {{-- every action as its own labelled button (client, 2 Dec 2026: the "..." menu was not noticed) --}}
+                                    <div class="ac-actions pl-actions">
+                                        <a href="{{ route('admin.players.show', $p) }}" class="btn btn-sm btn-soft-info" title="View profile">
+                                            <iconify-icon icon="solar:user-id-outline"></iconify-icon><span class="ac-hide-xs pl-lbl-md">View</span>
+                                        </a>
+                                        <button type="button" class="btn btn-sm btn-soft-success" title="Receive payment"
                                             onclick="openPayment({{ $p->id }}, @js($p->name), @js($p->plan()))">
                                             <iconify-icon icon="solar:wallet-money-outline"></iconify-icon><span>Pay</span>
                                         </button>
                                         <a href="{{ route('admin.players.edit', $p) }}" class="btn btn-sm btn-soft-primary" title="Edit details">
-                                            <iconify-icon icon="solar:pen-outline"></iconify-icon><span class="ac-hide-xs">Edit</span>
+                                            <iconify-icon icon="solar:pen-outline"></iconify-icon><span class="ac-hide-xs pl-lbl">Edit</span>
                                         </a>
-                                        <div class="dropdown">
-                                            <button type="button" class="btn btn-sm btn-soft-secondary ac-more"
-                                                data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions"
-                                                title="More actions">
-                                                <iconify-icon icon="solar:menu-dots-bold"></iconify-icon>
+                                        <a href="{{ route('admin.players.cards', ['ids' => $p->id]) }}" target="_blank"
+                                            class="btn btn-sm btn-soft-secondary" title="Print ID card">
+                                            <iconify-icon icon="solar:printer-outline"></iconify-icon><span class="ac-hide-xs pl-lbl">ID Card</span>
+                                        </a>
+                                        @if ($isAdmin)
+                                            <button type="button" class="btn btn-sm btn-soft-danger btn-delete-player" title="Delete player"
+                                                data-id="{{ $p->id }}" data-name="{{ $p->name }}">
+                                                <iconify-icon icon="solar:trash-bin-trash-outline"></iconify-icon><span class="ac-hide-xs pl-lbl">Delete</span>
                                             </button>
-                                            <ul class="dropdown-menu dropdown-menu-end">
-                                                <li><a class="dropdown-item" href="{{ route('admin.players.show', $p) }}">
-                                                        <iconify-icon icon="solar:user-id-outline"></iconify-icon> View profile</a></li>
-                                                <li><a class="dropdown-item" href="{{ route('admin.players.cards', ['ids' => $p->id]) }}"
-                                                        target="_blank">
-                                                        <iconify-icon icon="solar:printer-outline"></iconify-icon> Print ID card</a></li>
-                                                @if ($isAdmin)
-                                                    <li><hr class="dropdown-divider"></li>
-                                                    <li><button type="button" class="dropdown-item text-danger btn-delete-player"
-                                                            data-id="{{ $p->id }}" data-name="{{ $p->name }}">
-                                                            <iconify-icon icon="solar:trash-bin-trash-outline"></iconify-icon> Delete player</button></li>
-                                                @endif
-                                            </ul>
-                                        </div>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>

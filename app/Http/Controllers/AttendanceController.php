@@ -42,7 +42,7 @@ class AttendanceController extends Controller
     public function mark(Request $request)
     {
         $token = strtoupper(trim((string) $request->input('token')));
-        $cols  = ['id', 'player_no', 'name', 'dob', 'photo_path', 'training_days', 'sessions_balance', 'is_active'];
+        $cols  = ['id', 'player_no', 'name', 'dob', 'photo_path', 'training_days', 'sessions_balance', 'is_active', 'health_notes'];
 
         $player = $token !== ''
             ? Player::where('qr_token', $token)->first($cols)
@@ -58,6 +58,7 @@ class AttendanceController extends Controller
             'name'  => $player->name,
             'no'    => $player->player_no,
             'photo' => $player->photo_url,
+            'health' => $player->health_notes,
             'group' => $player->age_group,
             'days'  => $player->days_text,
             'fee'   => $player->planFee(),

@@ -457,6 +457,7 @@
                     '<div class="flex-grow-1"><div class="fw-bold">' + r.title + '</div>' +
                     (p.name ? '<div><strong>' + AC.esc(p.name) + '</strong> &middot; ' + r.line + '</div>' : '') +
                     (r.sub ? '<div>' + r.sub + '</div>' : '') + r.extra +
+                    (p.health ? '<div class="mt-1 fw-semibold text-danger"><iconify-icon icon="solar:heart-pulse-bold" class="align-middle"></iconify-icon> Health: ' + AC.esc(p.health) + '</div>' : '') +
                     (btns ? '<div class="d-flex flex-wrap gap-2 mt-2">' + btns + '</div>' : '') + '</div></div>';
 
                 var pay = $('btnPay');

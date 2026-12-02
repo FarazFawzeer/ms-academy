@@ -275,6 +275,20 @@
 
                 <div class="row">
                     <div class="col-md-6 mb-3">
+                        <label for="school" class="form-label">School <span class="text-muted">(optional)</span></label>
+                        <input type="text" id="school" name="school" class="form-control" maxlength="120"
+                            value="{{ $player?->school }}" placeholder="Ex: Royal College">
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label for="health_notes" class="form-label">Health Notes <span class="text-muted">(optional)</span></label>
+                        <textarea id="health_notes" name="health_notes" class="form-control" rows="2" maxlength="500"
+                            placeholder="Ex: Asthma - keeps an inhaler in the bag">{{ $player?->health_notes }}</textarea>
+                        <div class="form-text">Shown on the profile and when the card is scanned, so the coach knows.</div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
                         <label for="photo" class="form-label">Photo</label>
                         <input type="file" id="photo" name="photo" class="form-control" accept="image/*">
                         <div class="form-text">On a phone you can take the photo with the camera. It is resized automatically.

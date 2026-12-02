@@ -25,3 +25,6 @@ yarn-error.log
 # deploy.bat: private login settings and upload logs
 /deploy/config.bat
 /deploy/logs/
+
+# client student list (personal data) - never commit
+/database/sql/2026_12_fresh_start.sql

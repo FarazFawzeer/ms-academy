@@ -11,7 +11,7 @@ class Player extends Model
 {
     protected $fillable = [
         'player_no', 'qr_token', 'name', 'dob', 'phone', 'guardian_name', 'guardian_phone',
-        'training_days', 'photo_path', 'joined_at', 'sessions_balance', 'reminder_pending',
+        'school', 'health_notes', 'training_days', 'photo_path', 'joined_at', 'sessions_balance', 'reminder_pending',
         'last_reminded_at', 'is_active',
     ];
 
