@@ -93,6 +93,26 @@
             box-shadow: inset 0 0 0 1px #cbd5e1;
         }
 
+        .pdf-msg {
+            max-width: 560px;
+            margin: -2px auto 12px;
+            padding: 9px 14px;
+            border-radius: 10px;
+            text-align: center;
+            font: 600 13px/1.4 "Segoe UI", Roboto, Arial, sans-serif;
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .pdf-msg.ok {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .pdf-msg a {
+            color: inherit;
+        }
+
         .hint {
             text-align: center;
             font: 12.5px "Segoe UI", Roboto, Arial, sans-serif;
@@ -502,6 +522,7 @@
             @endif
         @endunless
     </div>
+    <p class="pdf-msg d-none" id="pdfMsg"></p>
     <p class="hint" id="pdfHint">
         @if ($public)
             Tap "Download PDF" to save this receipt.
@@ -631,40 +652,69 @@
         <p class="thanks">Thank you! &middot; {{ $academy }}</p>
     </div>
     <script>
-        // Receipt as a real PDF file (client, 20 Nov 2026): drawn from the page in the browser, then
-        // shared (phone share sheet: WhatsApp -> the parent, with the file attached) or downloaded.
+        // Receipt as a real PDF file (client, 20 Nov 2026), drawn from the page in the browser.
+        // Fix 20 Nov: the two libraries are on our own site (public/vendor/pdf, a CDN copy only as a
+        // fallback) because a blocked CDN showed "no internet?" on phones that were online, and the PDF
+        // is made as soon as the page opens, so "Share" opens the share sheet straight after the tap
+        // (phones only allow sharing right after a tap - waiting for the PDF first was refused).
         (function() {
             var name = @json('Receipt-' . $payment->receipt_no . '-' . \Illuminate\Support\Str::slug($player?->name ?? 'player') . '.pdf');
             var text = @json(config('academy.name') . ' - payment receipt ' . $payment->receipt_no . ($player ? ' for ' . $player->name : ''));
-            var libs = null;
+            var LIBS = [
+                [@json(asset('vendor/pdf/html2canvas.min.js')), 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', function() { return window.html2canvas; }],
+                [@json(asset('vendor/pdf/jspdf.umd.min.js')), 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', function() { return window.jspdf && window.jspdf.jsPDF; }]
+            ];
+            var shareBtn = document.getElementById('btnShare');
+            var pdfBtn = document.getElementById('btnPdf');
+            var msg = document.getElementById('pdfMsg');
+            var made = null; // Promise of the PDF file
+            var file = null; // the PDF file once made
+
+            function say(html, ok) {
+                msg.innerHTML = html;
+                msg.classList.toggle('ok', !!ok);
+                msg.classList.toggle('d-none', !html);
+            }
 
             function load(src) {
                 return new Promise(function(ok, bad) {
                     var s = document.createElement('script');
                     s.src = src;
                     s.onload = ok;
-                    s.onerror = bad;
+                    s.onerror = function() { s.remove(); bad(new Error('could not load ' + src)); };
                     document.head.appendChild(s);
                 });
             }
 
-            function ready() {
-                libs = libs || Promise.all([
-                    load('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),
-                    load('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
-                ]);
-                return libs;
+            // our own copy first, the CDN only if that fails
+            function lib(l) {
+                if (l[2]()) return Promise.resolve();
+                return load(l[0]).catch(function() { return load(l[1]); }).then(function() {
+                    if (!l[2]()) throw new Error('PDF tool did not start');
+                });
+            }
+
+            function imagesReady(root) {
+                var waits = [].map.call(root.querySelectorAll('img'), function(img) {
+                    return img.complete ? null : new Promise(function(ok) { img.onload = img.onerror = ok; });
+                });
+                if (document.fonts && document.fonts.ready) waits.push(document.fonts.ready);
+                return Promise.all(waits);
             }
 
             // A5 page, the receipt drawn at computer width so it looks the same on every phone
-            async function makePdf() {
-                await ready();
+            async function build() {
+                await Promise.all(LIBS.map(lib));
                 var sheet = document.querySelector('.sheet');
-                var canvas = await html2canvas(sheet, {
+                await imagesReady(sheet);
+                var canvas = await window.html2canvas(sheet, {
                     scale: 2,
                     useCORS: true,
+                    logging: false,
                     backgroundColor: '#ffffff',
                     windowWidth: 860,
+                    scrollX: 0,
+                    scrollY: 0,
                     onclone: function(doc) {
                         var c = doc.querySelector('.sheet');
                         c.style.width = '780px';
@@ -672,88 +722,129 @@
                         c.style.margin = '0';
                     }
                 });
-                var pdf = new window.jspdf.jsPDF({
-                    orientation: 'portrait',
-                    unit: 'mm',
-                    format: 'a5'
-                });
-                var pw = 148,
-                    ph = 210,
-                    m = 6;
-                var w = pw - m * 2,
-                    h = canvas.height * w / canvas.width;
+                if (!canvas.width || !canvas.height) throw new Error('empty drawing');
+                var pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a5' });
+                var pw = 148, ph = 210, m = 6;
+                var w = pw - m * 2, h = canvas.height * w / canvas.width;
                 if (h > ph - m * 2) {
                     h = ph - m * 2;
                     w = canvas.width * h / canvas.height;
                 }
                 pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (pw - w) / 2, m, w, h);
-                return pdf.output('blob');
+                return new File([pdf.output('blob')], name, { type: 'application/pdf' });
             }
 
-            function busy(btn, on, label) {
+            function make() {
+                if (!made) {
+                    made = build().then(function(f) {
+                        file = f;
+                        return f;
+                    }).catch(function(e) {
+                        made = null; // next tap tries again
+                        throw e;
+                    });
+                }
+                return made;
+            }
+
+            function failed(e) {
+                console.error('Receipt PDF:', e);
+                var why = (e && e.message) || String(e);
+                var tool = /load|did not start/.test(why);
+                say((tool ? 'The PDF tool could not be loaded on this phone.' : 'The PDF could not be made on this phone.') +
+                    ' Please tap the button again. If it still does not work, use <a href="#" id="pdfPrint">Print &gt; Save as PDF</a>.' +
+                    '<br><small style="font-weight:400">(' + AC_esc(why) + ')</small>');
+                var pr = document.getElementById('pdfPrint');
+                if (pr) pr.onclick = function(ev) { ev.preventDefault(); window.print(); };
+            }
+
+            function AC_esc(t) {
+                var d = document.createElement('div');
+                d.textContent = t;
+                return d.innerHTML;
+            }
+
+            function busy(btn, on) {
                 btn.disabled = on;
                 if (on) {
                     btn.dataset.t = btn.innerHTML;
-                    btn.innerHTML = label;
+                    btn.innerHTML = 'Making PDF...';
                 } else if (btn.dataset.t) {
                     btn.innerHTML = btn.dataset.t;
                 }
             }
 
-            var shareBtn = document.getElementById('btnShare');
-            var pdfBtn = document.getElementById('btnPdf');
             var canShareFiles = false;
             try {
                 canShareFiles = !!(navigator.canShare && navigator.canShare({
-                    files: [new File(['x'], 'x.pdf', {
-                        type: 'application/pdf'
-                    })]
+                    files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })]
                 }));
             } catch (e) {}
             if (canShareFiles) {
                 shareBtn.classList.remove('d-none');
-                document.querySelectorAll('.share-yes').forEach(function(el) {
-                    el.classList.remove('d-none');
-                });
-                document.querySelectorAll('.share-no').forEach(function(el) {
-                    el.classList.add('d-none');
-                });
+                document.querySelectorAll('.share-yes').forEach(function(el) { el.classList.remove('d-none'); });
+                document.querySelectorAll('.share-no').forEach(function(el) { el.classList.add('d-none'); });
+            }
+
+            function share(f) {
+                return navigator.share({ files: [f], title: name, text: text });
             }
 
             shareBtn.addEventListener('click', async function() {
-                busy(shareBtn, true, 'Making PDF...');
-                try {
-                    var blob = await makePdf();
-                    await navigator.share({
-                        files: [new File([blob], name, {
-                            type: 'application/pdf'
-                        })],
-                        title: name,
-                        text: text
-                    });
-                } catch (e) {
-                    if (e && e.name !== 'AbortError') alert('Could not share the PDF here. Use "Download PDF" and attach it in WhatsApp.');
+                say('');
+                if (file) {
+                    // ready: share at once, still inside the tap
+                    try { await share(file); } catch (e) { shareFailed(e); }
+                    return;
                 }
-                busy(shareBtn, false);
+                busy(shareBtn, true);
+                try {
+                    var f = await make();
+                    busy(shareBtn, false);
+                    await share(f);
+                } catch (e) {
+                    busy(shareBtn, false);
+                    shareFailed(e);
+                }
             });
 
+            function shareFailed(e) {
+                if (e && e.name === 'AbortError') return; // closed the share sheet
+                if (e && e.name === 'NotAllowedError' && file) {
+                    // the PDF took longer than the phone allows after a tap: it is ready now
+                    say('The PDF is ready - tap <b>Share PDF</b> again.', true);
+                    return;
+                }
+                if (file) {
+                    say('This phone could not open the share menu. Tap <b>Download PDF</b> and attach the file in WhatsApp.');
+                    return;
+                }
+                failed(e);
+            }
+
             pdfBtn.addEventListener('click', async function() {
-                busy(pdfBtn, true, 'Making PDF...');
+                say('');
+                busy(pdfBtn, !file);
                 try {
-                    var blob = await makePdf();
+                    var f = await make();
                     var a = document.createElement('a');
-                    a.href = URL.createObjectURL(blob);
+                    a.href = URL.createObjectURL(f);
                     a.download = name;
                     document.body.appendChild(a);
                     a.click();
                     setTimeout(function() {
                         URL.revokeObjectURL(a.href);
                         a.remove();
-                    }, 1500);
+                    }, 4000);
                 } catch (e) {
-                    alert('Could not make the PDF (no internet?). Use Print > Save as PDF instead.');
+                    failed(e);
                 }
                 busy(pdfBtn, false);
+            });
+
+            // make it in the background now, so the buttons answer straight away
+            window.addEventListener('load', function() {
+                setTimeout(function() { make().catch(function() {}); }, 300);
             });
         })();
     </script>
